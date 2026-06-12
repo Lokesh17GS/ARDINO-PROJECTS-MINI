@@ -1,0 +1,225 @@
+#include <Servo.h>
+#include <SoftwareSerial.h>
+
+SoftwareSerial BT(2, 3);
+Servo myServo;
+
+// L298N
+#define ENA 5
+#define ENB 6
+
+#define IN1 4
+#define IN2 7
+#define IN3 8
+#define IN4 12
+
+// Ultrasonic
+#define TRIG 11
+#define ECHO 13
+
+const int FORWARD_SPEED = 110;
+const int TURN_SPEED = 190;
+
+char mode = 'M'; // Default Bluetooth Mode
+
+long getDistance() {
+  digitalWrite(TRIG, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(TRIG, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG, LOW);
+
+  long duration = pulseIn(ECHO, HIGH, 25000);
+
+  if (duration == 0)
+    return 300;
+
+  return duration * 0.034 / 2;
+}
+
+void setup() {
+
+  BT.begin(9600);
+
+  pinMode(ENA, OUTPUT);
+  pinMode(ENB, OUTPUT);
+
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  pinMode(TRIG, OUTPUT);
+  pinMode(ECHO, INPUT);
+
+  myServo.attach(10);
+  myServo.write(90);
+
+  stopMotors();
+
+  delay(1000);
+}
+
+void loop() {
+
+  // Bluetooth Commands
+  if (BT.available()) {
+
+    char cmd = BT.read();
+
+    if (cmd == 'M') {
+      mode = 'M';
+      stopMotors();
+    }
+
+    else if (cmd == 'O') {
+      mode = 'O';
+      stopMotors();
+    }
+
+    else if (mode == 'M') {
+
+      switch (cmd) {
+
+        case 'F':
+          moveForward();
+          break;
+
+        case 'B':
+          moveBackward();
+          break;
+
+        case 'L':
+          turnLeft();
+          break;
+
+        case 'R':
+          turnRight();
+          break;
+
+        case 'S':
+          stopMotors();
+          break;
+      }
+    }
+  }
+
+  // Obstacle Avoidance Mode
+  if (mode == 'O') {
+
+    long frontDistance = getDistance();
+
+    if (frontDistance > 35) {
+
+      moveForward();
+
+    } else {
+
+      stopMotors();
+      delay(50);
+
+      moveBackward();
+      delay(120);
+
+      stopMotors();
+      delay(50);
+
+      // Look Left
+      for (int pos = 90; pos >= 20; pos -= 5) {
+        myServo.write(pos);
+        delay(15);
+      }
+
+      delay(50);
+      long leftDistance = getDistance();
+
+      // Look Right
+      for (int pos = 20; pos <= 160; pos += 5) {
+        myServo.write(pos);
+        delay(15);
+      }
+
+      delay(50);
+      long rightDistance = getDistance();
+
+      // Center
+      for (int pos = 160; pos >= 90; pos -= 5) {
+        myServo.write(pos);
+        delay(15);
+      }
+
+      if (leftDistance > rightDistance) {
+
+        turnLeft();
+        delay(300);
+
+      } else {
+
+        turnRight();
+        delay(300);
+      }
+
+      stopMotors();
+      delay(50);
+    }
+  }
+}
+
+void moveForward() {
+
+  analogWrite(ENA, FORWARD_SPEED);
+  analogWrite(ENB, FORWARD_SPEED);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+void moveBackward() {
+
+  analogWrite(ENA, FORWARD_SPEED);
+
+  analogWrite(ENB, FORWARD_SPEED);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+void turnLeft() {
+
+  analogWrite(ENA, TURN_SPEED);
+  analogWrite(ENB, TURN_SPEED);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+void turnRight() {
+
+  analogWrite(ENA, TURN_SPEED);
+  analogWrite(ENB, TURN_SPEED);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+void stopMotors() {
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+}
